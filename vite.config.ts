@@ -38,8 +38,25 @@ export default defineConfig(({command}) => {
           if (fs.existsSync(indexHtmlPath)) {
             let html = fs.readFileSync(indexHtmlPath, 'utf-8');
 
-            // Convert Vite's module script to a classic deferred IIFE script and remove
-            // crossorigin attributes so the build works over both HTTPS and local file://.
+            // Inline compiled CSS directly into <head> so there are zero external
+            // stylesheet requests (no CORS, MIME, or stale-cache failures).
+            const cssMatch = html.match(
+              /<link\s+rel="stylesheet"(?:\s+crossorigin)?\s+href="(\.\/assets\/[^"]+\.css)">/,
+            );
+            if (cssMatch) {
+              const relCssPath = cssMatch[1].replace(/^\.\//, '');
+              const absCssPath = path.resolve(distDir, relCssPath);
+              if (fs.existsSync(absCssPath)) {
+                const cssCode = fs
+                  .readFileSync(absCssPath, 'utf-8')
+                  .replace(/<\/style/gi, '<\\/style');
+                html = html.replace(cssMatch[0], () => `<style>${cssCode}</style>`);
+                fs.rmSync(absCssPath, {force: true});
+              }
+            }
+
+            // Inline compiled JS as a classic IIFE <script> right after <div id="root">
+            // so the site opens cleanly everywhere (GitHub Pages, any host, and file://).
             const scriptMatch = html.match(
               /<script\s+type="module"(?:\s+crossorigin)?\s+src="(\.\/assets\/[^"]+\.js)"><\/script>/,
             );
@@ -47,24 +64,18 @@ export default defineConfig(({command}) => {
               const relJsPath = scriptMatch[1].replace(/^\.\//, '');
               const absJsPath = path.resolve(distDir, relJsPath);
               if (fs.existsSync(absJsPath)) {
-                const jsCode = fs.readFileSync(absJsPath, 'utf-8');
-                if (!jsCode.startsWith('(function(){"use strict";')) {
-                  fs.writeFileSync(
-                    absJsPath,
-                    `(function(){"use strict";\n${jsCode}\n})();`,
-                  );
-                }
+                const jsCode = fs
+                  .readFileSync(absJsPath, 'utf-8')
+                  .replace(/<\/script/gi, '<\\/script');
+                html = html.replace(scriptMatch[0], '');
+                html = html.replace(
+                  '</body>',
+                  () =>
+                    `  <script>(function(){"use strict";\n${jsCode}\n})();</script>\n  </body>`,
+                );
+                fs.rmSync(absJsPath, {force: true});
               }
-              html = html.replace(
-                scriptMatch[0],
-                `<script defer src="${scriptMatch[1]}"></script>`,
-              );
             }
-
-            html = html.replace(
-              /<link\s+rel="stylesheet"\s+crossorigin\s+href="([^"]+)">/g,
-              '<link rel="stylesheet" href="$1">',
-            );
 
             fs.writeFileSync(indexHtmlPath, html);
             fs.copyFileSync(indexHtmlPath, path.resolve(distDir, '404.html'));
