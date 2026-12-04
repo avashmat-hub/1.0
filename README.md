@@ -1,11 +1,18 @@
-<div align="center">
+# SKY RIFT COMPLEX
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Статическая сборка сайта **SKY RIFT COMPLEX**, готовая к мгновенному запуску на **GitHub Pages** и любом другом статическом хостинге (Netlify, Vercel, Cloudflare Pages, обычный веб-сервер).
 
-  <h1>Built with AI Studio</h2>
+## Публикация на GitHub Pages (автоматически)
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+1. Загрузите проект в репозиторий на `github.com` (ветка `main` или `master`).
+2. Откройте в репозитории **Settings → Pages → Build and deployment → Source** и выберите **GitHub Actions**.
+3. Workflow `.github/workflows/deploy.yml` автоматически соберёт проект и опубликует сайт.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Локальная сборка
 
-</div>
+```bash
+npm install
+npm run build
+```
+
+Готовые файлы появятся в папке `dist/` (относительные пути `./`, включая `404.html` и `.nojekyll` — работает в корне домена и в любой подпапке репозитория).
