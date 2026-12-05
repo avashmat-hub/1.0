@@ -15,21 +15,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <script data-gh-root-fallback>
-      (function () {
-        if (!document.querySelector('script[src*="/@vite/client"]')) {
-          var loc = window.location;
-          var p = loc.pathname;
-          var base = p.endsWith('/')
-            ? p
-            : /\.html?$/i.test(p)
-              ? p.replace(/\/[^/]*$/, '/')
-              : p + '/';
-          var target = loc.protocol === 'file:' ? 'docs/index.html' : 'docs/';
-          loc.replace(base + target + loc.search + loc.hash);
-        }
-      })();
-    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

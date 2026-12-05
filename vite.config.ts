@@ -2,7 +2,10 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import {fileURLToPath} from 'url';
 import {defineConfig} from 'vite';
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({command}) => {
   return {
@@ -10,25 +13,18 @@ export default defineConfig(({command}) => {
     plugins: [
       react(),
       tailwindcss(),
-      // Prepares universal static builds in both dist/ and docs/ so the site opens
-      // everywhere immediately: GitHub Pages (Actions, /docs, or root fallback),
-      // any static host, and even directly via file:// without CORS errors.
+      // Produces a self-contained static build in dist/ (inlined CSS & JS,
+      // 404.html fallback, .nojekyll, relative ./ asset paths) so the site opens
+      // reliably on GitHub Pages, any static host, and local file://.
       {
-        name: 'universal-github-pages-build',
+        name: 'universal-static-build',
         apply: 'build',
-        transformIndexHtml(html: string): string {
-          return html.replace(
-            /\s*<script data-gh-root-fallback>[\s\S]*?<\/script>/g,
-            '',
-          );
-        },
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const docsDir = path.resolve(__dirname, 'docs');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -38,8 +34,6 @@ export default defineConfig(({command}) => {
           if (fs.existsSync(indexHtmlPath)) {
             let html = fs.readFileSync(indexHtmlPath, 'utf-8');
 
-            // Inline compiled CSS directly into <head> so there are zero external
-            // stylesheet requests (no CORS, MIME, or stale-cache failures).
             const cssMatch = html.match(
               /<link\s+rel="stylesheet"(?:\s+crossorigin)?\s+href="(\.\/assets\/[^"]+\.css)">/,
             );
@@ -55,8 +49,6 @@ export default defineConfig(({command}) => {
               }
             }
 
-            // Inline compiled JS as a classic IIFE <script> right after <div id="root">
-            // so the site opens cleanly everywhere (GitHub Pages, any host, and file://).
             const scriptMatch = html.match(
               /<script\s+type="module"(?:\s+crossorigin)?\s+src="(\.\/assets\/[^"]+\.js)"><\/script>/,
             );
@@ -64,16 +56,18 @@ export default defineConfig(({command}) => {
               const relJsPath = scriptMatch[1].replace(/^\.\//, '');
               const absJsPath = path.resolve(distDir, relJsPath);
               if (fs.existsSync(absJsPath)) {
-                const jsCode = fs
-                  .readFileSync(absJsPath, 'utf-8')
-                  .replace(/<\/script/gi, '<\\/script');
-                html = html.replace(scriptMatch[0], '');
-                html = html.replace(
-                  '</body>',
-                  () =>
-                    `  <script>(function(){"use strict";\n${jsCode}\n})();</script>\n  </body>`,
-                );
-                fs.rmSync(absJsPath, {force: true});
+                const rawJs = fs.readFileSync(absJsPath, 'utf-8');
+                const hasModuleSyntax = /^\s*(import|export)\b/m.test(rawJs);
+                if (!hasModuleSyntax) {
+                  const jsCode = rawJs.replace(/<\/script/gi, '<\\/script');
+                  html = html.replace(scriptMatch[0], '');
+                  html = html.replace(
+                    '</body>',
+                    () =>
+                      `  <script>(function(){"use strict";\n${jsCode}\n})();</script>\n  </body>`,
+                  );
+                  fs.rmSync(absJsPath, {force: true});
+                }
               }
             }
 
@@ -81,19 +75,12 @@ export default defineConfig(({command}) => {
             fs.copyFileSync(indexHtmlPath, path.resolve(distDir, '404.html'));
             fs.writeFileSync(path.resolve(distDir, '.nojekyll'), '');
           }
-
-          // Mirror dist/ into tracked docs/ so GitHub Pages works immediately from
-          // Branch: main -> /docs, Branch: main -> / (root), or GitHub Actions.
-          if (fs.existsSync(distDir)) {
-            fs.rmSync(docsDir, {recursive: true, force: true});
-            fs.cpSync(distDir, docsDir, {recursive: true, force: true});
-          }
         },
       },
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': rootDir,
       },
     },
     server: {
